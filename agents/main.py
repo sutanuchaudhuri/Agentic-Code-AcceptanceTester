@@ -21,6 +21,8 @@ from step_definition_generator import StepDefinitionGenerator
 from test_execution_agent import TestExecutionAgent
 from test_analyzer import TestAnalyzer
 from web_interface import WebInterface
+from dependency_analyzer import DependencyAnalyzer
+from mock_framework_ui import MockFrameworkUI
 
 
 class AcceptanceTestGenerator:
@@ -50,8 +52,12 @@ class AcceptanceTestGenerator:
             self.step_generator, self.gherkin_generator, self.scanner
         )
         
+        # Initialize dependency analysis and mock framework
+        self.dependency_analyzer = DependencyAnalyzer(openai_api_key, self.knowledge_store)
+        
         # Initialize web interface
         self.web_interface = WebInterface(openai_api_key)
+        self.mock_framework_ui = MockFrameworkUI(self.knowledge_store, openai_api_key)
     
     def generate_complete_tests(self, project_path: str, max_improvement_cycles: int = 3) -> Dict:
         """
@@ -76,6 +82,15 @@ class AcceptanceTestGenerator:
             print(f"   ✅ Found {len(controllers)} controllers")
             print(f"   ✅ Found {len(models)} models")
             print(f"   ✅ Discovered {sum(len(c.endpoints) for c in controllers)} endpoints")
+            
+            # Step 1.5: Comprehensive Dependency Analysis
+            print("\n🔍 Step 1.5: Analyzing dependencies and generating mocks...")
+            dependency_analysis = self.dependency_analyzer.analyze_project_dependencies(project_path)
+            
+            print(f"   ✅ Found {len(dependency_analysis['dependencies'])} dependencies")
+            print(f"   ✅ Identified {len(dependency_analysis['spring_components'])} Spring components")
+            print(f"   ✅ Discovered {len(dependency_analysis['external_integrations'])} external integrations")
+            print(f"   ✅ Generated {len(dependency_analysis['mock_configurations'])} mock configurations")
             
             # Step 2: Gherkin Feature Generation
             print("\n🎯 Step 2: Generating Gherkin features with AI...")
@@ -133,6 +148,15 @@ class AcceptanceTestGenerator:
                     'controllers_found': len(controllers),
                     'models_found': len(models),
                     'endpoints_discovered': sum(len(c.endpoints) for c in controllers)
+                },
+                'dependency_analysis': {
+                    'dependencies_found': len(dependency_analysis['dependencies']),
+                    'spring_components': len(dependency_analysis['spring_components']),
+                    'external_integrations': len(dependency_analysis['external_integrations']),
+                    'database_dependencies': len(dependency_analysis['database_dependencies']),
+                    'mock_configurations_generated': len(dependency_analysis['mock_configurations']),
+                    'application_context': dependency_analysis['application_context'],
+                    'test_infrastructure_needed': dependency_analysis['test_infrastructure_needed']
                 },
                 'feature_generation': {
                     'features_generated': len(features_result['features']),
@@ -237,6 +261,9 @@ Examples:
   # Start web interface
   python main.py --web --port 8080
   
+  # Start dependency analysis & mock framework UI
+  python main.py --mock-ui --port 8080
+  
   # Analyze complex project with detailed output
   python main.py /path/to/complex-spring-project --output ./complex-tests --max-cycles 5
 
@@ -257,6 +284,8 @@ Environment Variables:
     # Mode selection
     parser.add_argument('--web', action='store_true',
                        help='Start web interface instead of CLI mode')
+    parser.add_argument('--mock-ui', action='store_true',
+                       help='Start dependency analysis and mock framework UI')
     parser.add_argument('--port', type=int, default=5000,
                        help='Web interface port (default: 5000)')
     parser.add_argument('--host', default='localhost',
@@ -278,8 +307,8 @@ Environment Variables:
         sys.exit(1)
     
     # Validate arguments
-    if not args.web and not args.project_path:
-        print("❌ Error: project_path is required when not using --web mode")
+    if not args.web and not args.mock_ui and not args.project_path:
+        print("❌ Error: project_path is required when not using --web or --mock-ui mode")
         parser.print_help()
         sys.exit(1)
     
@@ -297,6 +326,10 @@ Environment Variables:
             generator.web_interface.host = args.host
             generator.web_interface.port = args.port
             generator.run_web_interface(args.host, args.port)
+        elif args.mock_ui:
+            # Mock framework UI mode
+            print("🎭 Starting dependency analysis & mock framework UI...")
+            generator.mock_framework_ui.run(host=args.host, port=args.port, debug=args.verbose)
         else:
             # CLI mode
             print("🖥️ Starting CLI mode...")
